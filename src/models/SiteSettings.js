@@ -28,8 +28,10 @@ const defaultSettings = {
   },
   offerBannerImage: "",
   offerBannerImageMobile: "",
-  heroVideoDesktop: "",
-  heroVideoMobile: "",
+  heroVideoDesktop:
+    "https://res.cloudinary.com/wqqwyp5t/video/upload/v1796734710/10378786-uhd_4096_2160_25fps.mp4",
+  heroVideoMobile:
+    "https://res.cloudinary.com/wqqwyp5t/video/upload/v1796734705/7667424-uhd_4096_2160_25fps.mp4",
 };
 
 const siteSettingsSchema = new mongoose.Schema(
