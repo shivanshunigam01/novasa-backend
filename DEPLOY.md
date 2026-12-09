@@ -1,114 +1,252 @@
-# Deploy Twinklingz API (`api.twinklingz.com`)
+# Novasa Backend API Deployment Guide
 
-The storefront calls `VITE_API_URL` (production: `https://api.twinklingz.com/api`). That host **must** run this **twinklingz-backend** repo—not another Node API.
+The frontend calls `VITE_API_URL` (production: `https://api.novasa.com/api`). The backend must run this **novasa-backend** repo and respond to that URL.
 
-## Verify what is live
+## Verify Production Health
 
 ```bash
-curl -s https://api.twinklingz.com/
-curl -s https://api.twinklingz.com/api/health
+curl -s https://api.novasa.com/api/health
 ```
 
-**Correct (Twinklingz):**
-
+**Expected response:**
 ```json
-{"ok":true,"service":"twinklingz-api"}
+{"ok":true,"service":"novasa-api"}
 ```
 
-**Wrong (example):** `"service":"Patliputra Showroom API"` or `404` on `/api/health` — DNS or hosting still points at the old app. Admin login (`POST /api/auth/login`) will not work until this is fixed.
-
-## Deploy (any host)
-
-1. Build/run with Docker, or `npm install && npm start` on the server.
-2. Set environment variables from `.env.example` (MongoDB, `JWT_SECRET`, `CLIENT_URL`, Razorpay, Cloudinary, **SMTP**, etc.).
-3. **Order emails:** configure Gmail SMTP so paid orders email the customer a PDF invoice — see [docs/SMTP-GMAIL.md](docs/SMTP-GMAIL.md). Test with `npm run test:smtp -- you@gmail.com`.
-4. Set `NODE_ENV=production` and `PORT` (default `5000`).
-5. Run `npm run seed:admin` once against production MongoDB if no admin exists.
-6. Point DNS **`api.twinklingz.com`** to this process (reverse proxy with HTTPS).
-7. Re-check the curl commands above, then test:
-
-   `POST https://api.twinklingz.com/api/auth/login`
-
-## Docker
+## Local Development
 
 ```bash
-docker build -t twinklingz-api .
-docker run --env-file .env -p 5000:5000 twinklingz-api
+npm install
+npm run dev    # Starts on http://localhost:5001 (auto-reload)
 ```
 
-After deploy, rebuild/redeploy the **frontend** only if you change `VITE_API_URL`.
-
-## VPS + nginx + PM2 (Ubuntu)
-
-On the server (`/var/www/twinklingz-backend`):
-
+Test the API:
 ```bash
-git pull
-npm ci
-cp .env.example .env   # or keep your existing .env
-# edit .env — MONGODB_URI, JWT_SECRET, CLIENT_URL, etc.
-
-# 1) Test Node directly (must return JSON, not hang)
-curl -s http://127.0.0.1:5000/api/health
-
-# If that fails, run manually and read the error:
-PORT=5000 NODE_ENV=production node src/index.js
+curl http://localhost:5001/api/health
+curl http://localhost:5001/api/products
 ```
 
-Run under PM2:
+## Environment Variables
+
+Copy `.env.example` to `.env` and configure:
 
 ```bash
-npm install -g pm2   # if needed
+# Server
+PORT=5001
+NODE_ENV=development
+
+# MongoDB (Atlas or local)
+MONGODB_URI=mongodb+srv://user:pass@host/novasa
+MONGODB_DB=novasa
+
+# JWT
+JWT_SECRET=change-me-in-production
+JWT_EXPIRES_IN=7d
+
+# Admin (first user only)
+ADMIN_EMAIL=admin@novasa.local
+ADMIN_PASSWORD=change-me
+
+# Cloudinary (for image uploads)
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+CLOUDINARY_FOLDER=novasa
+
+# Razorpay (payments)
+RAZORPAY_KEY_ID=rzp_test_key_id
+RAZORPAY_KEY_SECRET=your_key_secret
+
+# SMTP (order emails)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=your-app-password
+SMTP_FROM="Novasa" <noreply@novasa.com>
+
+# Frontend URL (for CORS)
+CLIENT_URL=http://localhost:5174,https://novasa.com
+STOREFRONT_URL=https://novasa.com
+```
+
+## Database Setup
+
+### First-time Setup
+```bash
+# Create first admin user
+npm run seed:admin
+
+# Seed Novasa product catalog
+npm run seed:catalog
+
+# Clean up any old products
+npm run cleanup:jewelry
+```
+
+### MongoDB Atlas
+1. Create cluster at https://www.mongodb.com/cloud/atlas
+2. Create database user (note username and password)
+3. Whitelist your server IP
+4. Set `MONGODB_URI` in `.env`
+
+## Deployment Options
+
+### Option 1: Docker (Recommended)
+
+```bash
+docker build -t novasa-api .
+docker run --env-file .env -p 5001:5001 novasa-api
+```
+
+### Option 2: VPS + nginx + PM2 (Ubuntu)
+
+#### 1. SSH to server and clone repo
+```bash
+cd /var/www
+git clone https://github.com/your-org/novasa-backend.git
+cd novasa-backend
+```
+
+#### 2. Install dependencies
+```bash
+npm install
+cp .env.example .env
+# Edit .env with production values
+```
+
+#### 3. Test locally
+```bash
+PORT=5001 NODE_ENV=production node src/index.js
+# Should output: "[api] Connected to MongoDB" and "[api] Server running on port 5001"
+# Press Ctrl+C to stop
+```
+
+#### 4. Set up PM2
+```bash
+npm install -g pm2
 pm2 start ecosystem.config.cjs
 pm2 save
-pm2 startup          # follow the printed command
+pm2 startup    # Follow the printed instructions
 ```
 
-Nginx must proxy to the same port as `PORT` (default **5000**). Example: `deploy/nginx-api.twinklingz.com.conf`.
+#### 5. Configure nginx
+Create `/etc/nginx/sites-available/api.novasa.com`:
 
+```nginx
+server {
+    listen 80;
+    server_name api.novasa.com;
+    
+    # Redirect HTTP to HTTPS
+    return 301 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name api.novasa.com;
+    
+    ssl_certificate /etc/letsencrypt/live/api.novasa.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.novasa.com/privkey.pem;
+    
+    location / {
+        proxy_pass http://127.0.0.1:5001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Enable site:
 ```bash
+sudo ln -s /etc/nginx/sites-available/api.novasa.com /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-### Shared VPS: wrong app on port 5000
-
-If `curl http://127.0.0.1:5000/api/health` returns Patliputra-style `NOT_FOUND`, **port 5000 belongs to another PM2 app** (e.g. `patliputra-api`). Do **not** stop other clients’ APIs.
-
-Run Twinklingz on a **dedicated port** (default **5010**):
-
+#### 6. SSL Certificate (Let's Encrypt)
 ```bash
-# In /var/www/twinklingz-backend/.env
-PORT=5010
-
-git pull && npm ci
-pm2 delete twinklingz-api 2>/dev/null; pm2 start ecosystem.config.cjs
-pm2 save
-curl -s http://127.0.0.1:5010/api/health   # must show twinklingz-api
+sudo certbot certonly --webroot -w /var/www/novasa-backend/public -d api.novasa.com
 ```
 
-**Nginx** for `api.twinklingz.com` must proxy to the **same** port:
+### Option 3: Vercel Functions
 
-```nginx
-proxy_pass http://127.0.0.1:5010;
+Deploy as Vercel serverless functions in `api/` folder (requires restructuring).
+
+## Post-Deployment Checklist
+
+- [ ] MongoDB connection working
+- [ ] Admin user created (`npm run seed:admin`)
+- [ ] Products seeded (`npm run seed:catalog`)
+- [ ] Health endpoint responds: `/api/health`
+- [ ] Products endpoint responds: `/api/products`
+- [ ] Admin login works: `POST /api/auth/login`
+- [ ] SMTP configured and tested
+- [ ] Cloudinary images working
+- [ ] Razorpay payments configured
+- [ ] SSL certificate installed
+- [ ] CORS allows frontend domain
+- [ ] Error logs accessible
+- [ ] Database backups configured
+
+## Monitoring
+
+### Check Status
+```bash
+pm2 status
+pm2 logs novasa-api --lines 50
 ```
 
-Edit the live site (often `/etc/nginx/sites-available/api.twinklingz.com`), fix any `proxy_pass http://127.0.0.1:5000`, then `sudo nginx -t && sudo systemctl reload nginx`.
+### Common Issues
 
-See `deploy/nginx-api.twinklingz.com.conf`.
+**502 Bad Gateway**
+```bash
+# Check if Node is running
+curl http://127.0.0.1:5001/api/health
 
-### Fix **502 Bad Gateway**
+# Check PM2 status
+pm2 status
 
-502 means **nginx is up but nothing is answering on `proxy_pass`**.
+# View logs
+pm2 logs novasa-api
+```
 
-| Check | Command |
-|--------|---------|
-| Is Node listening? | `ss -tlnp \| grep 5000` or `curl -s http://127.0.0.1:5000/api/health` |
-| PM2 running? | `pm2 status` → `twinklingz-api` should be **online** |
-| PM2 logs | `pm2 logs twinklingz-api --lines 50` |
-| Wrong nginx port | `grep proxy_pass /etc/nginx/sites-enabled/*` — must be `http://127.0.0.1:5000` if `PORT=5000` |
-| MongoDB blocked startup (old builds) | `git pull` — server now listens even if MongoDB fails; fix Atlas IP allowlist / `MONGODB_URI` |
+**MongoDB Connection Failed**
+- Verify `MONGODB_URI` is correct
+- Check IP whitelist on MongoDB Atlas
+- Test locally: `npm run check:connections`
 
-**MongoDB Atlas:** add your VPS public IP (or `0.0.0.0/0` temporarily) under Network Access, or connections fail and login routes return errors.
+**SMTP Not Working**
+- Test Gmail: `npm run test:smtp -- your-email@gmail.com`
+- Use 16-char app password (not regular password)
+- Enable "Less secure app access" or use app passwords
 
-After `curl http://127.0.0.1:5000/api/health` works on the server, `curl https://api.twinklingz.com/api/health` should work too.
+**Image Upload Fails**
+- Verify Cloudinary credentials
+- Check folder permissions in Cloudinary
+
+## Scaling
+
+For high traffic:
+1. Use MongoDB replication
+2. Set up Redis cache
+3. Load balance with multiple Node instances
+4. Use CDN for static files
+5. Enable gzip compression in nginx
+
+## Backup & Recovery
+
+### Backup MongoDB
+```bash
+mongodump --uri="mongodb+srv://user:pass@host/novasa" --out=backup/
+```
+
+### Restore MongoDB
+```bash
+mongorestore --uri="mongodb+srv://user:pass@host/novasa" backup/
+```

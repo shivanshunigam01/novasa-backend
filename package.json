@@ -7,14 +7,15 @@
     "dev": "node --watch-path=src --watch src/index.js",
     "start": "node src/index.js",
     "seed:admin": "node src/scripts/seedAdmin.js",
+    "seed:catalog": "node src/scripts/seedNovasaCatalog.js",
+    "cleanup:jewelry": "node src/scripts/cleanupJewelryProducts.js",
     "check:connections": "node src/scripts/checkConnections.js",
     "test:smtp": "node src/scripts/testSmtp.js",
     "import:products": "node src/scripts/importProductsFromZip.js",
     "import:folders": "node src/scripts/importProductsFromFolders.js",
     "categories:from-zips": "node src/scripts/buildProductCategoriesFromZips.js",
     "categories:sync": "node src/scripts/syncProductCategories.js",
-    "bump:prices": "node src/scripts/bumpPrices.js",
-    "seed:catalog": "node src/scripts/seedNovasaCatalog.js"
+    "bump:prices": "node src/scripts/bumpPrices.js"
   },
   "dependencies": {
     "adm-zip": "^0.6.1",
