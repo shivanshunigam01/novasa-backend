@@ -2,23 +2,24 @@ import mongoose from "mongoose";
 
 const defaultSettings = {
   brandName: "Novasa",
-  subBrand: "Gen Z fits for her & him",
-  tagline: "Dress loud. Move different.",
-  announcementBar: "✦ NEW DROP — UP TO 30% OFF SELECT STYLES ✦ FREE SHIPPING OVER ₹1999 ✦",
+  subBrand: "Premium Streetwear Tshirt · Best Quality, Most Trending",
+  tagline: "For women · @novasa.in",
+  announcementBar:
+    "✦ PREMIUM STREETWEAR TEES ✦ BEST QUALITY · MOST TRENDING ✦ GOTA, AHMEDABAD ✦ @novasa.in ✦",
   contact: {
     email: "",
-    phone: "",
-    whatsapp: "",
-    addressLine1: "",
+    phone: "9904601485",
+    whatsapp: "9904601485",
+    addressLine1: "Sikotar Pan Parlour, Devnagar Gam Rd",
     addressLine2: "",
-    city: "",
-    state: "",
-    pinCode: "",
+    city: "Gota",
+    state: "Gujarat",
+    pinCode: "382481",
     country: "India",
   },
   social: {
-    instagramHandle: "@novasa.studio",
-    instagramUrl: "https://www.instagram.com/",
+    instagramHandle: "@novasa.in",
+    instagramUrl: "https://www.instagram.com/novasa.in/",
   },
   returnRefundPolicy: "All sales are final. No returns, refunds, or exchanges.",
   storyCopy: {
